@@ -1,0 +1,28 @@
+# 构建与运行产物
+dist*/
+build*/
+release/
+*.spec.bak
+__pycache__/
+*.pyc
+
+# 本机密钥与凭据：绝不可提交
+secrets.dat
+cf.dat
+cf.json
+*.pem
+*.key
+AihuNode/secrets.dat
+
+# 本机数据与日志
+guardian_stats.json
+uptime_history.json
+*.log
+dump.txt
+
+# 临时与备份
+*_backup*.py
+_main_v*.py
+_probe_*.py
+*.zip
+*.7z

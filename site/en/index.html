@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AihuNode · Pi node guardian</title>
+<meta name="description" content="AihuNode: a free, clean, universal Pi node guardian for Windows. One-click health check, one-click deploy, power guard, read-only phone dashboard. Not affiliated with the Pi Core Team.">
+<meta name="theme-color" content="#0b0916">
+<style>
+:root{
+  --bg:#0b0916;--bg2:#150f2c;--card:rgba(30,22,58,.72);--line:rgba(120,96,190,.28);
+  --text:#eae6ff;--dim:#9d95bd;--green:#3ce69b;--green2:#22b87e;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{overflow-wrap:break-word;
+  margin:0;color:var(--text);background:var(--bg);
+  font:16px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+body::before{
+  content:"π π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π";
+  position:fixed;inset:-6vmax;z-index:0;white-space:pre;pointer-events:none;user-select:none;
+  font:700 5.4vmax/1.5 Georgia,"Times New Roman",serif;letter-spacing:.18em;
+  color:rgba(120,96,190,.16);transform:rotate(-12deg);
+}
+.glow{
+  position:fixed;inset:-20vmax;z-index:0;pointer-events:none;
+  background:radial-gradient(70vmax 50vmax at 50% -12%,rgba(60,230,155,.14),transparent 62%),
+             radial-gradient(60vmax 45vmax at 85% 8%,rgba(120,80,220,.18),transparent 60%),
+             linear-gradient(180deg,var(--bg2),var(--bg) 55%);
+}
+html,body{width:100%;max-width:100%}
+.wrap{width:100%;position:relative;z-index:1;max-width:940px;margin:0 auto;padding:22px 18px 64px}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:34px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:40px;height:40px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;
+  background:linear-gradient(135deg,rgba(60,230,155,.22),rgba(60,230,155,.06));
+  border:1px solid rgba(60,230,155,.42);color:var(--green);font:700 20px/1 Georgia,serif;
+  box-shadow:0 6px 20px rgba(60,230,155,.16);
+}
+.brand b{display:block;font-size:18px;letter-spacing:.4px;color:var(--green);line-height:1.25}
+.brand small{display:block;font-size:12px;color:var(--dim);letter-spacing:.2px}
+.lang{display:flex;gap:6px;flex:0 0 auto}
+.lang a{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:5px 11px;text-decoration:none}
+.lang a.on{color:var(--green);border-color:rgba(60,230,155,.5);background:rgba(60,230,155,.08)}
+
+.badge{
+  display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#bff8dc;
+  border:1px solid rgba(60,230,155,.4);background:rgba(60,230,155,.1);
+  border-radius:999px;padding:5px 13px;margin-bottom:16px;
+}
+.badge i{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
+h1{font-size:30px;line-height:1.38;margin:0 0 12px;letter-spacing:.2px}
+h1 em{font-style:normal;color:var(--green)}
+.lead{font-size:15.5px;color:#cfc8e6;margin:0 0 22px;max-width:70ch}
+
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:14px;
+  text-decoration:none;font-weight:700;font-size:15px;line-height:1;transition:transform .15s ease}
+.btn:active{transform:translateY(1px)}
+.btn.main{background:linear-gradient(135deg,var(--green),var(--green2));color:#04231a;
+  box-shadow:0 10px 26px rgba(60,230,155,.24)}
+.btn.ghost{border:1px solid var(--line);color:var(--text);background:rgba(255,255,255,.03)}
+.btn.ghost:hover{border-color:rgba(60,230,155,.5)}
+.ver{font-size:12px;color:var(--dim);margin:0 0 8px}
+
+.env{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:0 0 34px}
+.env div{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font-size:12.5px;color:var(--dim)}
+.env span{display:block;color:var(--text);font-size:14px;font-weight:600;margin-bottom:2px}
+
+h2{font-size:17px;margin:0 0 14px;color:#dcd6f7;letter-spacing:.3px}
+h2 s{text-decoration:none;color:var(--green);font-weight:700;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin-bottom:34px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 17px;
+  backdrop-filter:blur(6px);transition:border-color .18s ease}
+.card:hover{border-color:rgba(60,230,155,.34)}
+.card h3{margin:0 0 7px;font-size:15.5px;color:#e6e0ff;display:flex;align-items:center;gap:8px}
+.card h3 b{color:var(--green);font:700 13px/1.6 Georgia,serif;flex:0 0 auto}
+.card p{margin:0;font-size:13.5px;color:#c6bfdc;line-height:1.72}
+
+.no{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin-bottom:34px}
+.no div{border-left:2px solid rgba(60,230,155,.5);padding:2px 0 2px 12px;font-size:13.5px;color:#c6bfdc}
+.no b{color:#e6e0ff;display:block;font-size:14px;margin-bottom:2px}
+
+.kv{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin-bottom:32px}
+.kv dl{display:grid;grid-template-columns:120px 1fr;margin:0}
+.kv dt{color:var(--dim);font-size:13px;padding:9px 0;border-bottom:1px dashed rgba(120,96,190,.2)}
+.kv dd{margin:0;font-size:13.5px;padding:9px 0;border-bottom:1px dashed rgba(120,96,190,.2);color:#ded9f5}
+.kv dt:last-of-type,.kv dd:last-of-type{border-bottom:0}
+
+.foot{border-top:1px solid var(--line);padding-top:18px;font-size:12.5px;color:var(--dim)}
+.foot .links{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:10px}
+.foot a{color:#cfc8e6;text-decoration:none;border-bottom:1px solid rgba(60,230,155,.28);padding-bottom:1px}
+.foot a:hover{color:var(--green)}
+.foot .by{margin-top:10px;color:var(--green);opacity:.92}
+.foot .by i{display:block;font-style:normal;color:var(--dim);margin-top:4px;font-size:12px}
+
+@media (max-width:520px){
+  .wrap{padding:18px 14px 56px}
+  h1{font-size:24px;line-height:1.42}
+  .lead{font-size:14.5px}
+  .btn{width:100%;justify-content:center}
+  .kv dl{grid-template-columns:1fr}
+  .kv dt{padding-bottom:0;border-bottom:0;padding-top:12px}
+  .kv dd{padding-top:2px}
+  body::before{font-size:7.6vmax}
+}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand">
+      <div class="logo">π</div>
+      <div><b>AihuNode</b><small>Pi node guardian · Love lends a hand to your node</small></div>
+    </div>
+    <div class="lang"><a href="../">中文</a><a class="on" href="./">EN</a></div>
+  </div>
+
+  <div class="badge"><i></i>Free · Clean · Universal · Never touches your keys</div>
+  <h1>Let beginners run a node<br><em>Install it and see what is not working</em></h1>
+  <p class="lead">
+    AihuNode is a Windows desktop tool: health check, deploy, power guard and a read-only phone dashboard in one window.
+    It never touches your keys, keeps Pi's official defaults, needs no sign-up. Every deducted point is traceable in the detail view, and unreadable data shows "--" instead of a made-up number.
+  </p>
+
+  <div class="cta">
+    <a class="btn main" href="./download/">Download V1.66.90</a>
+    <a class="btn ghost" href="#what">What it does</a>
+  </div>
+  <p class="ver">Windows 10 / 11 · 16 GB RAM or more · Docker Desktop + WSL2 required · free, no paid features</p>
+  <p class="ver">Independent third-party tool · not affiliated with the Pi Core Team · no investment, staking or yield · never asks for your passphrase or private key</p>
+
+  <div class="env">
+    <div><span>90-point scale</span>18 weighted items</div>
+    <div><span>10 ports</span>31400–31409 probed one by one</div>
+    <div><span>3 real machines</span>measured by the author</div>
+  </div>
+
+  <h2 id="what"><s>①</s>Six things it does</h2>
+  <div class="grid">
+    <div class="card"><h3><b>1</b>Honest health check</h3><p>Weighted score, with every deduction traceable to the port or link that caused it. Unreadable data is shown as "--", never guessed.</p></div>
+    <div class="card"><h3><b>2</b>One-click deploy</h3><p>From a fresh PC to a running node in three guided steps. An existing node is detected and its data is left alone.</p></div>
+    <div class="card"><h3><b>3</b>Power guard</h3><p>Handles power loss, shutdown, reboot and auto sign-in; brings the node back after power returns without anyone watching.</p></div>
+    <div class="card"><h3><b>4</b>Phone view (read-only)</h3><p>Fixed domain plus Pi sign-in, so it works away from home. Shows score, heights, peers, ports and resources — and can change nothing.</p></div>
+    <div class="card"><h3><b>5</b>Chinese / English</h3><p>UI, technical standard and terms exist in both languages, with no leftovers when switching.</p></div>
+    <div class="card"><h3><b>6</b>No other people's data</h3><p>The universal build carries nobody's IP, passcode or tunnel config. Keys are typed at runtime and never written to disk.</p></div>
+  </div>
+
+  <h2><s>②</s>What it explicitly does not do</h2>
+  <div class="no">
+    <div><b>No wallet access</b>Never reads passphrases or private keys; never signs up or trades for you.</div>
+    <div><b>No official parameter changes</b>Ports and hard-coded limits stay as Pi ships them; the app only checks and reports.</div>
+    <div><b>No earnings claims</b>No token price, no income talk, no promise that your node gets selected.</div>
+    <div><b>No data upload</b>Node state stays on your PC; anonymous statistics are off by default.</div>
+  </div>
+
+  <div class="kv">
+    <dl>
+      <dt>Product</dt><dd>AihuNode (Pi node guardian)</dd>
+      <dt>Version</dt><dd>V1.66.90 (2026-12-25)</dd>
+      <dt>Runs on</dt><dd>Windows 10 / 11, 16 GB RAM or more, Docker Desktop + WSL2</dd>
+      <dt>Price</dt><dd>Free — no points, no redemption, no purchases</dd>
+      <dt>Scope</dt><dd>Node operations only: no trading, no earnings claims</dd>
+      <dt>Maintainer</dt><dd>An independent developer, not a company</dd>
+    </dl>
+  </div>
+
+  <div class="foot">
+    <div class="links">
+      <a href="./download/">Download installer</a>
+      <a href="/privacy/">Privacy Policy</a>
+      <a href="/terms/">Terms of Service</a>
+    </div>
+    <div class="by">Wang Shengyang · AihuNode<i>© 2026 AihuNode · maintained by an independent developer · a third-party Pi ecosystem tool</i></div>
+  </div>
+
+</div>
+</body>
+</html>

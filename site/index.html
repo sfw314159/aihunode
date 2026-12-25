@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AihuNode 爱护节点 · Pi 节点守护神</title>
+<meta name="description" content="AihuNode 爱护节点：免费、绿色、通用的 Pi 节点守护工具。一键体检、一键部署、断电守护、手机只读看板。非 Pi 官方产品，不碰私钥，不承诺收益。">
+<meta name="theme-color" content="#0b0916">
+<style>
+:root{
+  --bg:#0b0916;--bg2:#150f2c;--card:rgba(30,22,58,.72);--line:rgba(120,96,190,.28);
+  --text:#eae6ff;--dim:#9d95bd;--green:#3ce69b;--green2:#22b87e;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{overflow-wrap:break-word;
+  margin:0;color:var(--text);background:var(--bg);
+  font:16px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+/* π 水印：铺满整页背景，低对比，不抢内容 */
+body::before{
+  content:"π π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π\A π π π π π π π π π π π π π π π π π π π";
+  position:fixed;inset:-6vmax;z-index:0;white-space:pre;pointer-events:none;user-select:none;
+  font:700 5.4vmax/1.5 Georgia,"Times New Roman",serif;letter-spacing:.18em;
+  color:rgba(120,96,190,.16);transform:rotate(-12deg);
+}
+.glow{
+  position:fixed;inset:-20vmax;z-index:0;pointer-events:none;
+  background:radial-gradient(70vmax 50vmax at 50% -12%,rgba(60,230,155,.14),transparent 62%),
+             radial-gradient(60vmax 45vmax at 85% 8%,rgba(120,80,220,.18),transparent 60%),
+             linear-gradient(180deg,var(--bg2),var(--bg) 55%);
+}
+html,body{width:100%;max-width:100%}
+.wrap{width:100%;position:relative;z-index:1;max-width:940px;margin:0 auto;padding:22px 18px 64px}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:34px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:40px;height:40px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;
+  background:linear-gradient(135deg,rgba(60,230,155,.22),rgba(60,230,155,.06));
+  border:1px solid rgba(60,230,155,.42);color:var(--green);font:700 20px/1 Georgia,serif;
+  box-shadow:0 6px 20px rgba(60,230,155,.16);
+}
+.brand b{display:block;font-size:18px;letter-spacing:.4px;color:var(--green);line-height:1.25}
+.brand small{display:block;font-size:12px;color:var(--dim);letter-spacing:.2px}
+.lang{display:flex;gap:6px;flex:0 0 auto}
+.lang a{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:5px 11px;text-decoration:none}
+.lang a.on{color:var(--green);border-color:rgba(60,230,155,.5);background:rgba(60,230,155,.08)}
+
+.badge{
+  display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#bff8dc;
+  border:1px solid rgba(60,230,155,.4);background:rgba(60,230,155,.1);
+  border-radius:999px;padding:5px 13px;margin-bottom:16px;
+}
+.badge i{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
+h1{font-size:30px;line-height:1.42;margin:0 0 12px;letter-spacing:.2px}
+h1 em{font-style:normal;color:var(--green)}
+.lead{font-size:15.5px;color:#cfc8e6;margin:0 0 22px;max-width:70ch}
+
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:14px;
+  text-decoration:none;font-weight:700;font-size:15px;line-height:1;transition:transform .15s ease}
+.btn:active{transform:translateY(1px)}
+.btn.main{background:linear-gradient(135deg,var(--green),var(--green2));color:#04231a;
+  box-shadow:0 10px 26px rgba(60,230,155,.24)}
+.btn.ghost{border:1px solid var(--line);color:var(--text);background:rgba(255,255,255,.03)}
+.btn.ghost:hover{border-color:rgba(60,230,155,.5)}
+.ver{font-size:12px;color:var(--dim);margin:0 0 8px}
+.ver b{color:#bff8dc;font-weight:600}
+
+.env{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:0 0 34px}
+.env div{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font-size:12.5px;color:var(--dim)}
+.env span{display:block;color:var(--text);font-size:14px;font-weight:600;margin-bottom:2px}
+
+h2{font-size:17px;margin:0 0 14px;color:#dcd6f7;letter-spacing:.3px}
+h2 s{text-decoration:none;color:var(--green);font-weight:700;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px;margin-bottom:34px}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 17px;
+  backdrop-filter:blur(6px);transition:border-color .18s ease
+}
+.card:hover{border-color:rgba(60,230,155,.34)}
+.card h3{margin:0 0 7px;font-size:15.5px;color:#e6e0ff;display:flex;align-items:center;gap:8px}
+.card h3 b{color:var(--green);font:700 13px/1.6 Georgia,serif;flex:0 0 auto}
+.card p{margin:0;font-size:13.5px;color:#c6bfdc;line-height:1.72}
+
+.no{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin-bottom:34px}
+.no div{border-left:2px solid rgba(60,230,155,.5);padding:2px 0 2px 12px;font-size:13.5px;color:#c6bfdc}
+.no b{color:#e6e0ff;display:block;font-size:14px;margin-bottom:2px}
+
+.kv{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin-bottom:32px}
+.kv dl{display:grid;grid-template-columns:96px 1fr;margin:0}
+.kv dt{color:var(--dim);font-size:13px;padding:9px 0;border-bottom:1px dashed rgba(120,96,190,.2)}
+.kv dd{margin:0;font-size:13.5px;padding:9px 0;border-bottom:1px dashed rgba(120,96,190,.2);color:#ded9f5}
+.kv dt:last-of-type,.kv dd:last-of-type{border-bottom:0}
+
+.foot{border-top:1px solid var(--line);padding-top:18px;font-size:12.5px;color:var(--dim)}
+.foot .links{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:10px}
+.foot a{color:#cfc8e6;text-decoration:none;border-bottom:1px solid rgba(60,230,155,.28);padding-bottom:1px}
+.foot a:hover{color:var(--green)}
+.foot .by{margin-top:10px;color:var(--green);opacity:.92}
+.foot .by i{display:block;font-style:normal;color:var(--dim);margin-top:4px;font-size:12px}
+
+@media (max-width:520px){
+  .wrap{padding:18px 14px 56px}
+  h1{font-size:24px;line-height:1.45}
+  .lead{font-size:14.5px}
+  .btn{width:100%;justify-content:center}
+  .kv dl{grid-template-columns:1fr}
+  .kv dt{padding-bottom:0;border-bottom:0;padding-top:12px}
+  .kv dd{padding-top:2px}
+  body::before{font-size:7.6vmax}
+}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand">
+      <div class="logo">π</div>
+      <div><b>AihuNode 爱护节点</b><small>Pi 节点守护神 · Pi node guardian</small></div>
+    </div>
+    <div class="lang"><a class="on" href="./">中文</a><a href="./en/">EN</a></div>
+  </div>
+
+  <div class="badge"><i></i>免费 · 绿色 · 通用 · 不碰私钥</div>
+  <h1>让小白也能当节点管家<br><em>装好就看见哪儿不通</em></h1>
+  <p class="lead">
+    AihuNode 爱护节点是一个 Windows 桌面工具：体检、部署、断电守护、手机只读看板都在这一个窗口里。
+    不碰你的私钥，不改 Pi 官方默认参数，不要求注册；每一分扣在哪里都能点开核对，接口取不到就写「--」，绝不编数。
+  </p>
+
+  <div class="cta">
+    <a class="btn main" href="./download/">下载通用版 V1.66.90</a>
+    <a class="btn ghost" href="#what">它能做什么</a>
+    <a class="btn ghost" href="./app/">手机版手册</a>
+  </div>
+  <p class="ver">Windows 10 / 11 · 16 GB 内存起 · 需要 Docker Desktop + WSL2 · 全免费，无内购</p>
+  <p class="ver">非 Pi 官方产品 · 不涉及投资 / 质押 / 理财 · 从不索取助记词与私钥</p>
+
+  <div class="env">
+    <div><span>90 分制</span>18 个小项逐条打分</div>
+    <div><span>10 个端口</span>31400–31409 逐个探</div>
+    <div><span>三台真机</span>作者自用机器上实测</div>
+  </div>
+
+  <h2 id="what"><s>①</s>它把节点运维拆成六件事</h2>
+  <div class="grid">
+    <div class="card"><h3><b>1</b>体检，不美化</h3><p>健康分按小项加权算，明细里能看到这一分扣在哪个端口、哪条链路；取不到的数据写「--」，不猜、不补。</p></div>
+    <div class="card"><h3><b>2</b>一键部署</h3><p>新机从零到节点跑通，按引导三步走；已经在跑的旧节点会被识别，原有数据不动。</p></div>
+    <div class="card"><h3><b>3</b>断电守护</h3><p>断电、关机、重启、来电自启都能接管；来电后自动把节点拉回来，不用守着电脑。</p></div>
+    <div class="card"><h3><b>4</b>手机看板（只读）</h3><p>固定域名 + Pi 账号登录，离家在外也能看；只显示健康分、高度、Peer、端口与资源，不能改任何设置。</p></div>
+    <div class="card"><h3><b>5</b>中英对照</h3><p>界面、技术标准、说明条款全部中英两份；切语言不留残影，截图能直接给海外朋友看。</p></div>
+    <div class="card"><h3><b>6</b>不装别人的东西</h3><p>通用版不含任何人的 IP、口令、隧道配置；密钥与口令运行时输入，不落盘、不外发。</p></div>
+  </div>
+
+  <h2><s>②</s>它明确不做的事</h2>
+  <div class="no">
+    <div><b>不碰钱包</b>不读助记词、私钥，不代注册、不代交易。</div>
+    <div><b>不改官方参数</b>端口与硬编码上限照官方默认，只做检测与提示。</div>
+    <div><b>不承诺收益</b>不聊币价、不谈收益，也不保证节点一定被选中。</div>
+    <div><b>不上传你的数据</b>节点状态留在这台电脑上；匿名统计默认关闭。</div>
+  </div>
+
+  <div class="kv">
+    <dl>
+      <dt>产品名</dt><dd>AihuNode 爱护节点（Pi 节点守护神）</dd>
+      <dt>当前版本</dt><dd>V1.66.90（2026-12-25）</dd>
+      <dt>运行环境</dt><dd>Windows 10 / 11，16 GB 内存起，Docker Desktop + WSL2</dd>
+      <dt>价格</dt><dd>免费，无积分、无兑换、无内购</dd>
+      <dt>定位</dt><dd>节点运维工具：不涉及交易，不承诺收益</dd>
+      <dt>维护者</dt><dd>个人开发者独立维护，非公司产品</dd>
+    </dl>
+  </div>
+
+  <div class="foot">
+    <div class="links">
+      <a href="./download/">下载安装包</a>
+      <a href="./app/">手机版手册（豆包造物）</a>
+      <a href="./privacy/">隐私政策 Privacy</a>
+      <a href="./terms/">服务条款 Terms</a>
+    </div>
+    <div class="by">王晟阳 · AihuNode 爱护节点<i>© 2026 AihuNode · 独立开发者维护 · π 生态第三方工具</i></div>
+  </div>
+
+</div>
+</body>
+</html>

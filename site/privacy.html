@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>隐私政策 · AihuNode 爱护节点</title>
+<style>
+body{margin:0;background:#0d0a18;color:#e6e0ff;font:15px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:32px 20px 72px}
+h1{font-size:24px;margin:0 0 6px}
+.sub{color:#9a92b8;font-size:13px;margin-bottom:28px}
+h2{font-size:17px;color:#cdb9ff;margin:26px 0 8px}
+p,li{color:#d8d2ea}
+ul{padding-left:20px}
+.sep{border-top:1px dashed #33265a;margin:36px 0}
+a{color:#37e0a8;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>隐私政策</h1>
+<div class="sub">适用产品：AihuNode 爱护节点（Windows 桌面版与手机只读看板）、豆包造物 · 节点排障手册（手机版手册）· 更新日期 2026-12-22</div>
+
+<h2>一句话总结</h2>
+<p>我们是本地工具：<b>不注册、不要手机号、不要邮箱、不把你的节点数据传到我们服务器</b>。你电脑上跑的东西，默认只留在你电脑上。</p>
+
+<h2>程序会读取什么</h2>
+<ul>
+<li>本机状态：CPU、内存、磁盘、Docker 与节点容器状态、十个端口的连通情况、链上高度与本机高度、Peer 数量。</li>
+<li>本机网络：局域网地址、公网出口地址、专网通道是否连通（只判断“通/不通”，不记录你的私钥与隧道配置）。</li>
+<li>你在程序里填的配置：节点 API 地址、磁盘路径、访问码等，保存在本机 <code>%APPDATA%\AihuNode\settings.json</code>。</li>
+</ul>
+
+<h2>什么绝不收集</h2>
+<ul>
+<li>不收集 Pi 账号、钱包、助记词、私钥；程序从不接触这些内容。</li>
+<li>不收集你的聊天记录、浏览记录、通讯录、照片。</li>
+<li>不把节点状态、IP、口令写入发布包或日志外发。</li>
+</ul>
+
+<h2>匿名使用统计（默认关闭）</h2>
+<p>程序里有一个开关，默认<b>关闭</b>。如果你主动打开，只会发送：一个随机匿名编号、版本号、是/否健康、若干计数（如端口通几个），用于知道有多少人真的在用。
+不包含 IP、主机名、用户名、节点公钥、任何可定位到个人的信息。随时可关。</p>
+
+<h2>手机只读看板</h2>
+<p>手机看板是你在本机主动点开的一个局域网页面，只在桌面程序运行期间有效，关闭即失效。
+访问必须带访问码；页面只有查看接口（GET），没有任何修改配置、重启容器、操作隧道的能力。
+如果你把该页面通过隧道映射到公网，请注意：那是你的选择，我们不会代为上传任何数据。</p>
+
+<h2>手机版手册（豆包造物 · 节点排障手册）</h2>
+<p>手机版是一组静态页面组成的手册，在浏览器里打开即可阅读。它<b>不收集任何个人信息</b>：没有注册、没有统计埋点、没有 Cookie、不读取设备标识、不读取你节点上的任何数据，也不会把你的阅读行为回传给我们。</p>
+<p>页面里有一个可选的「用 Pi 账号登录」按钮。它只用于在你自己的设备上显示用户名：<b>只申请 username 一项权限</b>，结果仅保存在浏览器的 sessionStorage，<b>关掉页面即清除</b>；不写入磁盘、不写日志、不上传服务器，也不发起任何支付或转账。</p>
+
+<h2>数据存储与删除</h2>
+<p>所有数据在本机。卸载程序后可自行删除 <code>%APPDATA%\AihuNode</code> 目录；我们不保留副本，也无法远程删除你的数据。</p>
+
+<h2>联系我们</h2>
+<p>通过 Pi Browser 内的应用页面反馈即可。本产品由个人开发者独立维护，不设企业客服。</p>
+
+<div class="sep"></div>
+
+<h1>Privacy Policy (English)</h1>
+<div class="sub">Product: AihuNode Guardian (Windows desktop app and phone read-only dashboard), and the DouBao Zaowu Node Handbook (mobile handbook) · Updated 2026-12-22</div>
+
+<h2>Summary</h2>
+<p>This is a local tool. <b>No sign-up, no phone number, no email, and your node data is not uploaded to our servers.</b> What runs on your PC stays on your PC by default.</p>
+
+<h2>What the app reads locally</h2>
+<ul>
+<li>Machine state: CPU, memory, disk, Docker and node container state, ten port checks, chain height, local height, peer count.</li>
+<li>Network: LAN address, public egress address, whether the private tunnel is reachable (up/down only; no keys, no tunnel config).</li>
+<li>Your settings: node API URL, disk path, access code, stored at <code>%APPDATA%\AihuNode\settings.json</code>.</li>
+</ul>
+
+<h2>What we never collect</h2>
+<ul>
+<li>Pi accounts, wallets, passphrases, private keys — the app never touches them.</li>
+<li>Chats, browsing history, contacts, photos.</li>
+<li>Node state, IPs or passcodes written into release packages or sent out.</li>
+</ul>
+
+<h2>Anonymous usage stats (off by default)</h2>
+<p>There is a switch, <b>off by default</b>. If you turn it on, only these are sent: a random anonymous ID, version, healthy yes/no, and a few counters
+(e.g. how many ports are open). No IP, hostname, username or node public key is included. You can turn it off anytime.</p>
+
+<h2>Phone dashboard</h2>
+<p>The phone dashboard is a LAN page you start yourself. It lives only while the desktop app runs and stops when you close it.
+It requires an access code, and exposes read-only endpoints (GET) only — no config changes, no container restarts, no tunnel control.
+If you map it to the public internet through your own tunnel, that is your choice; we never upload your data.</p>
+
+<h2>Mobile handbook (DouBao Zaowu Node Handbook)</h2>
+<p>The mobile handbook is a set of static pages you open in a browser. It collects <b>no personal information</b>: no sign-up, no analytics, no cookies, no device identifiers, no node data from your machine, and no report of how you read it.</p>
+<p>The page offers an optional “Sign in with Pi” button. It only displays your username on your own device: it requests the <b>username scope only</b>, stores the result in browser sessionStorage <b>which is cleared when you close the tab</b>, writes nothing to disk or logs, uploads nothing to a server, and never initiates any payment or transfer.</p>
+
+<h2>Storage and deletion</h2>
+<p>All data stays on your machine. After uninstalling, you may delete <code>%APPDATA%\AihuNode</code>. We keep no copies and cannot delete data remotely.</p>
+
+<h2>Contact</h2>
+<p>Reach us through the app page inside Pi Browser. This product is independently maintained by an individual developer.</p>
+
+<p style="margin-top:32px"><a href="/">← 返回首页 / Back to home</a></p>
+</div>
+</body>
+</html>
