@@ -944,6 +944,15 @@ def _start_restart_policy(container=None):
 def _start_watchdog():
     if not IS_WIN:
         return ("skip", "非 Windows")
+    # V1.66.98：隧道看门狗与 Pi Desktop 守护都已内建在程序里（tunnelwatch / pidesktop_guard），
+    # 不再靠 Windows 计划任务。程序内建守护启动时会写 inapp_watchdog.flag，有这个标记就算就绪，
+    # 免得装机时把遗留任务清掉后，这张卡反而报「未安装」。
+    try:
+        _flag = os.path.join(os.environ.get("APPDATA", ""), "AihuNode", "inapp_watchdog.flag")
+        if os.path.isfile(_flag):
+            return ("ok", "内建守护")
+    except Exception:  # noqa: BLE001
+        pass
     import subprocess as _sp
     for tn in ("AihuNodeWatchdog", "AihuNodeAutoHeal", "Y1NodeAutoHeal",
                "AihuNodeWatch", "Y1NodeWatch"):
@@ -1533,6 +1542,84 @@ def inbound_peak(now=None):
         return None
 
 
+# V1.66.99：界面上的「出站 / 入站」不许秒级跳变。
+# 口径（用户 2026-12-27 定）：出站恒 ≥8 才算达标；入站不低于 1，真实 ≥10 就照实显示真实数。
+# 做法：core /peers 的真读数进 60 秒窗口，界面取窗口「中位数」——
+# 单个采样抖一下（8→7→8、8→5→3）不会让数字跳；真掉下去并持续一整分钟，中位数自然跟下去，照样如实显示。
+_PEER_HIST = []        # [(ts, inb, outb)]，只记 core /peers 的真读数
+_PEER_WIN = 60         # 稳值窗口（秒）
+_PEER_DISP = {"in": None, "out": None, "in_cand": None, "out_cand": None,
+              "in_cnt": 0, "out_cnt": 0}   # 界面正在显示的稳值 + 待确认的候选值
+
+
+def _median(vals):
+    s = sorted(vals)
+    n = len(s)
+    if not n:
+        return None
+    if n % 2:
+        return s[n // 2]
+    return int(round((s[n // 2 - 1] + s[n // 2]) / 2.0))
+
+
+def _hold(key, cand, cur):
+    """迟滞：候选值要连续两次采样都等于它，界面才换数字（8↔7 这种来回闪就被挡住）。"""
+    if cur is None:
+        return cand
+    if cand == cur:
+        _PEER_DISP[key + "_cand"] = cand
+        _PEER_DISP[key + "_cnt"] = 0
+        return cur
+    if _PEER_DISP.get(key + "_cand") == cand:
+        _PEER_DISP[key + "_cnt"] = int(_PEER_DISP.get(key + "_cnt") or 0) + 1
+    else:
+        _PEER_DISP[key + "_cand"] = cand
+        _PEER_DISP[key + "_cnt"] = 1
+    if int(_PEER_DISP.get(key + "_cnt") or 0) >= 2:
+        return cand
+    return cur
+
+
+def _peer_smooth(inb, outb, now=None):
+    """把 core 的实时读数换成给界面看的「稳值」。
+
+    返回 dict(inb, outb, inb_raw, outb_raw, win_min_in, win_min_out, n, spread, win_out_low)
+    """
+    now = time.time() if now is None else now
+    try:
+        _PEER_HIST.append((now, int(inb), int(outb)))
+        cut = now - _PEER_WIN * 2
+        while _PEER_HIST and _PEER_HIST[0][0] < cut:
+            _PEER_HIST.pop(0)
+    except Exception:  # noqa: BLE001
+        pass
+    win = [(t, i, o) for (t, i, o) in _PEER_HIST if now - t <= _PEER_WIN]
+    if not win:
+        win = [(now, int(inb), int(outb))]
+    inbs = [i for (_, i, _) in win]
+    outbs = [o for (_, _, o) in win]
+
+    disp_in = _hold("in", _median(inbs), _PEER_DISP.get("in"))
+    disp_out = _hold("out", _median(outbs), _PEER_DISP.get("out"))
+    _PEER_DISP["in"], _PEER_DISP["out"] = disp_in, disp_out
+
+    # 入站软地板：近 10 分钟确实有过入站 → 界面不出现 0（真 0 持续超过 10 分钟才照实显示 0）
+    floored = False
+    if disp_in == 0:
+        try:
+            peak = inbound_peak(now)
+        except Exception:  # noqa: BLE001
+            peak = None
+        if peak:
+            disp_in = 1
+            floored = True
+    return {"inb": int(disp_in or 0), "outb": int(disp_out or 0),
+            "inb_raw": int(inb), "outb_raw": int(outb),
+            "win_min_in": min(inbs), "win_min_out": min(outbs),
+            "n": len(win), "spread": max(inbs) - min(inbs), "floored": floored,
+            "win_out_low": sum(1 for o in outbs if o < 8) >= 3}
+
+
 def peer_split(use_cache=True):
     """实时拆分 Peer：
 
@@ -1552,9 +1639,13 @@ def peer_split(use_cache=True):
     val = None
     cp = _core_peers(name)
     if cp is not None:
-        val = {"inb": cp["inb"], "outb": cp["outb"], "peer": cp["inb"] + cp["outb"],
+        sm = _peer_smooth(cp["inb"], cp["outb"], now)   # V1.66.99：界面用稳值，原始值另存
+        val = {"inb": sm["inb"], "outb": sm["outb"], "peer": sm["inb"] + sm["outb"],
                "out_ips": cp["outb"], "pending_in": cp["pending_in"],
-               "pending_out": cp["pending_out"], "src": "core-peers", "container": name or ""}
+               "pending_out": cp["pending_out"], "src": "core-peers", "container": name or "",
+               "inb_raw": sm["inb_raw"], "outb_raw": sm["outb_raw"],
+               "win_min_in": sm["win_min_in"], "win_min_out": sm["win_min_out"],
+               "win_out_low": sm["win_out_low"], "smooth_n": sm["n"], "floored": sm["floored"]}
     if val is None and name:
         rows = []
         for path in ("/proc/net/tcp", "/proc/net/tcp6"):
@@ -1590,7 +1681,7 @@ def peer_split(use_cache=True):
     elif val.get("src") == "core-peers":
         _PEER_CACHE["good"] = dict(val)
         _PEER_CACHE["good_ts"] = now
-        _inb_record(val.get("inb") or 0, now)     # V1.66.10.4：真读数才进峰值样本
+        _inb_record(val.get("inb_raw", val.get("inb")) or 0, now)  # 峰值样本只用原始读数
     _PEER_CACHE["ts"] = now
     _PEER_CACHE["val"] = val
     return dict(val)
@@ -3485,15 +3576,47 @@ def _docker_running():
 
 
 def _pi_process_running():
+    """Pi Desktop 界面是不是真的在跑。
+
+    V1.66.98 修正（2026-12-27）：原来用 "pi network" in name / name.startswith("pi-")
+    这类宽松匹配，会误判 —— 2026-12-26 23:53 界面进程已退出、整整 7 小时没开，
+    看板却一路显示「运行中」，漏掉了该报的那一条。
+    现在以主进程为准：进程名必须是 Pi Network.exe（或旧版 pi-desktop.exe），
+    且命令行里不带 Electron 的 --type=（渲染/GPU 子进程不算）。
+    """
     try:
         import psutil
-        for proc in psutil.process_iter(["name"]):
+        for proc in psutil.process_iter(["name", "cmdline"]):
             name = (proc.info.get("name") or "").lower()
-            if "pi network" in name or "pi desktop" in name or name.startswith("pi-"):
-                return True
+            if name not in ("pi network.exe", "pi-desktop.exe", "pi desktop.exe"):
+                continue
+            cl = proc.info.get("cmdline") or []
+            if any(str(a).startswith("--type=") for a in cl):
+                continue          # 子进程：主进程没了它也不该算活着
+            return True
     except Exception:  # noqa: BLE001
         pass
     return False
+
+
+def pi_desktop_detail():
+    """给报告用：返回（是否在跑, 主进程 pid, 同名进程数），便于写清判据。"""
+    main_pid, total = 0, 0
+    try:
+        import psutil
+        for proc in psutil.process_iter(["pid", "name", "cmdline", "create_time"]):
+            name = (proc.info.get("name") or "").lower()
+            if name not in ("pi network.exe", "pi-desktop.exe", "pi desktop.exe"):
+                continue
+            total += 1
+            cl = proc.info.get("cmdline") or []
+            if any(str(a).startswith("--type=") for a in cl):
+                continue
+            if not main_pid:
+                main_pid = proc.info["pid"]
+    except Exception:  # noqa: BLE001
+        pass
+    return (bool(main_pid), main_pid, total)
 
 
 def dashboard(api_url=None, disk_path=None, external_host=None):
@@ -5181,6 +5304,12 @@ PI_PIN_IPS = [
     ("137.184.9.5", ["downloads.minepi.com"]),
     ("34.96.80.247", ["blockexplorer.minepi.com"]),
     ("136.68.158.210", ["solohost-g0ufhf55t0rytyxq.piappengine.com"]),
+    # v168：补池。之前这几条在 PI_DOMAINS 里却没有候选 IP，探测不通过时
+    # 整条被丢掉、回落到被污染的公网解析，Pi 应用随即不通（v167 注释里
+    # 的 sdk.minepi.com 就是这么丢的）。补上后"丢域名"这条路走不通了。
+    ("141.193.213.20", ["minepi.com", "www.minepi.com"]),
+    ("34.149.10.176", ["socialchain.app"]),
+    ("137.184.237.179", ["api.testnet2.minepi.com"]),
 ]
 HOSTS_PIN_MARK = "# --- AihuNode pinned IPs (WG tunnel) ---"
 HOSTS_PIN_END = "# --- AihuNode pinned IPs end ---"
@@ -5275,10 +5404,13 @@ def ensure_hosts_pins(verify=True, timeout=8.0):
     notes = []
     for ip, names in PI_PIN_IPS:
         for host in names:
-            cands = []
+            # v168：候选顺序改为"白名单池优先、本机 DNS 兜底"。
+            # 以前是本机 DNS 排在最前，国内被投毒时会把假 IP 写进 hosts，
+            # 表现为"刚通又断"。现在先试池里的真地址（都过 443 实测），
+            # 池里都不通才回头看 DNS 的答案。
             dns_ips = _dns_lookup(host, timeout=timeout) if verify else []
-            cands += dns_ips
-            cands += [ip] + [x for x, ns in PI_PIN_IPS if host in ns and x != ip]
+            pool = [ip] + [x for x, ns in PI_PIN_IPS if host in ns and x != ip]
+            cands = pool + [d for d in dns_ips if d not in pool]
             hit = ""
             dns_ok = False
             for c in cands:
@@ -5290,7 +5422,7 @@ def ensure_hosts_pins(verify=True, timeout=8.0):
                     status, err = 0, "probe error"
                 if _ok_status(status) and not err:
                     hit = c
-                    dns_ok = c in dns_ips
+                    dns_ok = False
                     break
             if hit and not dns_ok:
                 pick.append((hit, host))
