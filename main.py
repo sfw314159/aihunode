@@ -1,4 +1,4 @@
-"""AihuNode · v28 仪表盘（黑紫主题）
+﻿"""AihuNode · v28 仪表盘（黑紫主题）
 
 八个功能块均匀排布，每块可单独展开成独立窗口；数据 5 秒自动刷新。
 只读检测：不碰私钥、助记词、账户，不涉及交易。
@@ -191,7 +191,7 @@ def flow_html(out, inb):
 
 
 APP_VERSION = "v16697"          # 内部构建号：版本对比 / 统计上报 / 打包溯源使用，不对外显示
-APP_VER_PUBLIC = "V1.66.97"      # 对外发布版本号：窗口标题与版本胶囊统一显示这一串（每次改动升一位）
+APP_VER_PUBLIC = "V1.66.99"      # 对外发布版本号：窗口标题与版本胶囊统一显示这一串（每次改动升一位）
 APP_T0 = time.time()             # 本程序这次启动的时刻（算「守护神已运行多久」，和容器时长分开算）
 UI_SCALE_DEFAULT = 1.0   # v101：DPI 缩放固定 1.0（整页等比缩小会看不清字，改走"只缩宽度"）
 HALF_WIDTH_DEFAULT = True  # v101：窗口宽度 = 屏幕 1/2，高度保持满屏；卡片改单列排布
@@ -1216,7 +1216,7 @@ class Card(QFrame):
         try:
             _pm = getattr(self, "main", None)
             if _pm is not None and hasattr(_pm, "_sync_rows"):
-                _pm._sync_rows()      # V1.66.97：单卡折叠/展开后同步行高，避免留大片空白
+                _pm._sync_rows()      # V1.66.98：单卡折叠/展开后同步行高，避免留大片空白
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -5796,7 +5796,8 @@ class ServiceDetail(QWidget):
 <p style="margin-top:16px;font-size:14px;font-weight:700;color:#c9a3ff;">③ Pi程序 —— 对应软件：Pi Network Desktop（Pi Desktop）</p>
 <p>就是桌面双击打开的那个官方图形客户端，安装名通常是 <b>%s</b>，版本 %s。
 它管你的登录、申请与管理节点、跑「开放节点端口」检查、把 31400–31409 这十个端口用起来，是官方给你操作节点的入口。</p>
-<p>怎么判定：进程列表里存在名字含 Pi Network / Pi Desktop 的进程，就算运行中。现在 %s。</p>
+<p>怎么判定：以 Pi Desktop 的主进程为准——进程名是 Pi Network.exe，且命令行不带 Electron 的 --type=（渲染/GPU 子进程不算），主进程不在了就算没在跑。现在 %s。</p>
+<p style="color:#a89ec9;">它意外退出时会自动留证据：AihuNode 数据目录里的 pi_desktop_exit_日期时间.txt（含退出码、当时提交内存、前十大内存进程、Pi Desktop 日志最后 40 行），并自动把界面拉起来。</p>
 <p style="color:#a89ec9;">它停了会怎样：不影响同步和共识，Core 照跑；只是你没法在界面上点检查、改配置。</p>
 
 <p style="margin-top:16px;font-size:14px;font-weight:700;color:#c9a3ff;">出问题按这个顺序查</p>
@@ -5838,7 +5839,10 @@ a ledger height. That endpoint is container-internal only. Now: %s, state %s.</p
 <p>The official desktop client you double-click. Installed as <b>%s</b>, version %s. It handles your login, node
 application and management, the "open node ports" check, and the 31400-31409 port set. It is the official entry point
 for operating your node.</p>
-<p>How it is detected: a running process whose name contains Pi Network or Pi Desktop. Now: %s.</p>
+<p>How it is detected: by the Pi Desktop main process &mdash; process name Pi Network.exe whose command line has no
+Electron --type= flag (renderer/GPU children do not count); when the main process is gone it counts as not running. Now: %s.</p>
+<p style="color:#a89ec9;">If it exits unexpectedly, evidence is kept automatically: pi_desktop_exit_stamp.txt in the AihuNode data
+folder (exit code, commit memory at the time, top-10 memory processes, last 40 lines of the Pi Desktop log), and the window is relaunched.</p>
 <p style="color:#a89ec9;">If it stops: sync and consensus are unaffected and Core keeps running; you just cannot run the checks or edit settings from the UI.</p>
 
 <p style="margin-top:16px;font-size:14px;font-weight:700;color:#c9a3ff;">Troubleshoot in this order</p>
@@ -6739,7 +6743,7 @@ def win_os_info():
         out["family"] = ("Windows 11" if (cur_build.isdigit() and int(cur_build) >= 22000)
                          else "Windows 10")
         _ed = _q("EditionID")
-        # V1.66.97：英文界面直接出注册表原文（Professional / Core…），中文界面用中文名
+        # V1.66.98：英文界面直接出注册表原文（Professional / Core…），中文界面用中文名
         out["edition"] = _ed if i18n.is_en() else _EDITION_ZH.get(_ed, _ed)
         inst = _q("InstallDate")
         if inst.isdigit():
@@ -6857,6 +6861,7 @@ class CloudNetCard(Card):
     icon = "🛰"
 
     done_sig = Signal(bool, str, object)
+    prog_sig = Signal(int, int, str)     # v168：第几步 / 共几步 / 一句话
 
     def build(self):
         try:
@@ -6909,6 +6914,20 @@ class CloudNetCard(Card):
         self.lbl_line.setWordWrap(True)
         self.lbl_line.setStyleSheet("font-size:12px;color:%s;" % C_DIM)
         self.body.addWidget(self.lbl_line)
+
+        # V1.66.99：人机结合 —— 明写"只有这 5 件要你动手"，其余 12 步程序全自动
+        self.lbl_need = QLabel(_t(
+            "要你动手的只有 5 件：① 腾讯云把服务器密码重置成账号 ubuntu；"
+            "② 控制台防火墙放行 UDP 443、UDP 31400-31409、TCP 22 和 443；"
+            "③ 装好 Pi 桌面并点「启用节点」；④ Pi 开发者后台取域名验证码；⑤ Pi Browser 登录。"
+            "其余 12 步点下面「连接」后程序自动跑完（第 8 步是装隧道，以看到首次握手为通过）。",
+            "Only 5 things need you: ① reset the server password for user ubuntu; ② open UDP 443, "
+            "UDP 31400-31409, TCP 22/443 in the cloud firewall; ③ install Pi Desktop and enable the node; "
+            "④ get the domain validation code in Pi Dev Portal; ⑤ sign in on Pi Browser. "
+            "The other 12 steps run automatically after you tap Connect (step 8 = install the tunnel, "
+            "passed when the first handshake appears)."))
+        self.lbl_need.setWordWrap(True)
+        self.lbl_need.setStyleSheet("font-size:12px;color:#8f7fc4;")
 
         # ── ② 云服务器授权：IP / 名称 / 到期 / 续费 ──
         _sec(_t("②  云服务器授权（我这台机器认的是哪台云）", "② Cloud server authorisation"))
@@ -6976,7 +6995,7 @@ class CloudNetCard(Card):
                 "color:#e8e2ff;font-size:14px;padding:4px 10px;}")
         for i, (lab, w, ph) in enumerate(((_t("云端 IP", "Cloud IP"), self.ed_host, _t("你自己云服务器的公网 IP", "Your cloud server public IP")),
                                           (_t("服务器名称", "Server name"), self.ed_name, _t("给它起个名字，方便区分（可留空）", "A short name to tell servers apart (optional)")),
-                                          ("账号", self.ed_user, "root"),
+                                          (_t("账号", "User"), self.ed_user, _t("留空＝自动识别（推荐）", "Leave empty = auto-detect")),
                                           (_t("密码", "Password"), self.ed_pass, _t("服务器 SSH 密码（记住一次即可）", "Server SSH password (kept once)")))):
             l = QLabel(lab)
             l.setStyleSheet("font-size:13px;color:%s;" % C_DIM)
@@ -7027,6 +7046,7 @@ class CloudNetCard(Card):
         _vf = QVBoxLayout(self.box_form)
         _vf.setContentsMargins(0, 0, 0, 0)
         _vf.setSpacing(8)
+        _vf.addWidget(self.lbl_need)
         _vf.addLayout(g)
         _vf.addLayout(_btnrow)
         _vf.addWidget(self.lbl_tip)
@@ -7042,6 +7062,17 @@ class CloudNetCard(Card):
         self.body.addWidget(self.lbl_hint)
 
         self.done_sig.connect(self._done)
+        self.prog_sig.connect(self._prog)
+
+    def _prog(self, step, total, text):
+        """v168：单行进度，小白只看这一句（第几步/共几步）。"""
+        try:
+            if step and total:
+                self.lbl_state.setText("%s · 第 %d/%d 步" % (text, step, total))
+            else:
+                self.lbl_state.setText(text)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _more(self):
         m = QMenu(self)
@@ -7205,7 +7236,7 @@ class CloudNetCard(Card):
 
     def _go(self):
         host = self.ed_host.text().strip()
-        user = self.ed_user.text().strip() or "root"
+        user = self.ed_user.text().strip()      # v168：留空＝交给程序自动识别（ubuntu/root/debian/admin）
         pwd = self.ed_pass.text().strip()
         if not host or not pwd:
             QMessageBox.warning(self, _t("一键开通专网", "One-click private network"), _t("请先填「云端 IP」和「SSH 密码」。", "Please enter the cloud IP and SSH password first."))
@@ -7233,11 +7264,14 @@ class CloudNetCard(Card):
         except Exception:  # noqa: BLE001
             pass
         _port = int(cfg.get("server_port") or 22)
+        self._pw = pwd
 
         def _work():
             try:
                 import wgprovision
-                ok, msg, info = wgprovision.provision(host, user, pwd, port=_port)
+                ok, msg, info = wgprovision.provision_safe(
+                    host, user, pwd, port=_port,
+                    progress=lambda s, t, txt: self.prog_sig.emit(s, t, txt))
             except Exception as e:  # noqa: BLE001
                 ok, msg, info = False, "开通失败：%s" % e, {}
             try:
@@ -7789,6 +7823,21 @@ class AcctDialog(QDialog):
         self.cb_chk.setCurrentIndex(idx if idx >= 0 else 0)
         v.addWidget(self.cb_chk)
 
+        # V1.66.98：清单状态改为从 Pi 桌面端页面自动读；手选只作降级
+        _auto_chk = rec.get("checklist_auto") or ""
+        _cl = QLabel(_auto_chk and
+                     ("Auto-read now: %s (%s). The choice above is only a fallback."
+                      % (_auto_chk, rec.get("checklist_auto_at") or "--") if _en else
+                      "已自动读到：%s（%s）。上面的选项只在读不到时作降级。"
+                      % (_auto_chk, rec.get("checklist_auto_at") or "--"))
+                     or ("Not read yet - Pi Desktop must be running with the checklist page reachable; "
+                         "otherwise pick one above by hand." if _en else
+                         "还没读到：需要 Pi 桌面端在运行（程序会开它自己的本地调试口去读页面文字）；"
+                         "读不到时就在上面手选一次。"))
+        _cl.setWordWrap(True)
+        _cl.setStyleSheet("color:#6fb0ff;font-size:12px;" if _auto_chk else "color:#7b6fa4;font-size:12px;")
+        v.addWidget(_cl)
+
         # 3) Node Bonus
         v.addWidget(self._lab("3) Mining rate (π/hr, optional manual entry)" if _en
                               else "③ 每小时挖矿速率（π/h，可选手填；上面自动读到的节点贡献是另一口径）"))
@@ -7821,6 +7870,48 @@ class AcctDialog(QDialog):
                               else "数据来源：Pi 桌面端 %s" % rec["app_version_auto"])
             v.addWidget(al)
 
+        # V1.66.98：官方最新 Pi 桌面端版本（本机自动取不到时手工登记一次）
+        self.resize(540, 420)
+        try:
+            import pi_ver as _pv
+            _m_latest = _pv.manual()
+        except Exception:  # noqa: BLE001
+            _m_latest = ""
+        v.addWidget(self._lab("4) Latest Pi Desktop version (optional, typed by hand)" if _en
+                              else "④ Pi 桌面端官方最新版本（可选，手填一次）"))
+        self.ed_latest = QLineEdit(_m_latest)
+        self.ed_latest.setPlaceholderText("e.g. 0.6.5" if _en else "例如 0.6.5")
+        self.ed_latest.setStyleSheet(self._qss_edit())
+        v.addWidget(self.ed_latest)
+        _l4 = QLabel(("minepi.com/pi-node shows a line \"Latest version\"; this machine cannot reach that "
+                      "page automatically, so type it here once: the card then shows local vs latest "
+                      "and flags an upgrade." if _en else
+                      "官方 pi-node 页上有一行 Latest version；本机自动取不到那个页面，就在这里手填一次。"
+                      "填了以后卡片会并列显示「本机版本 / 官方最新」，落后时亮“可升级”。"))
+        _l4.setWordWrap(True)
+        _l4.setStyleSheet("color:#7b6fa4;font-size:12px;")
+        v.addWidget(_l4)
+
+        # V1.66.98：Docker Desktop 官方最新版本（Docker 自己的更新页能看到，接口在本机取不到）
+        v.addWidget(self._lab("5) Latest Docker Desktop version (optional, typed by hand)" if _en
+                              else "⑤ Docker Desktop 官方最新版本（可选，手填一次）"))
+        try:
+            import pi_ver as _pvd
+            _m_docker = _pvd.manual_docker()
+        except Exception:  # noqa: BLE001
+            _m_docker = ""
+        self.ed_docker_latest = QLineEdit(_m_docker)
+        self.ed_docker_latest.setPlaceholderText("e.g. 4.103.0" if _en else "例如 4.103.0")
+        self.ed_docker_latest.setStyleSheet(self._qss_edit())
+        v.addWidget(self.ed_docker_latest)
+        _l5 = QLabel(("Docker Desktop > Settings > Software Update shows current vs new version; "
+                      "type the new one here and the card will flag an upgrade." if _en else
+                      "Docker 桌面端「设置 → Software Update」页会显示 Current / New version；把 New version "
+                      "填在这里，卡片就会并列显示并提示可升级（不填就只显示本机版本）。"))
+        _l5.setWordWrap(True)
+        _l5.setStyleSheet("color:#7b6fa4;font-size:12px;")
+        v.addWidget(_l5)
+
         row = QHBoxLayout()
         row.setSpacing(10)
         b_save = QPushButton("Save to this machine" if _en else "保存到本机")
@@ -7836,7 +7927,7 @@ class AcctDialog(QDialog):
         for b in (b_save, b_cancel, b_clear):
             b.setFixedHeight(36)
             b.setCursor(Qt.PointingHandCursor)
-        b_save.clicked.connect(self.accept)
+        b_save.clicked.connect(self._save_all)
         b_cancel.clicked.connect(self.reject)
         b_clear.clicked.connect(self._clear)
         row.addWidget(b_clear)
@@ -7856,6 +7947,24 @@ class AcctDialog(QDialog):
         w = QLabel(txt)
         w.setStyleSheet("color:#b9aee0;font-size:13px;font-weight:700;")
         return w
+
+    def _save_all(self):
+        """保存前先把「官方最新版本」写进本机缓存（不改动其它字段的既有保存流程）。"""
+        try:
+            v = (self.ed_latest.text() or "").strip()
+            if v:
+                import pi_ver as _pv
+                _pv.set_manual(v)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            dv = (self.ed_docker_latest.text() or "").strip()
+            if dv:
+                import pi_ver as _pvd
+                _pvd.set_manual_docker(dv)
+        except Exception:  # noqa: BLE001
+            pass
+        self.accept()
 
     def _clear(self):
         try:
@@ -7882,6 +7991,12 @@ class AcctCard(Card):
         row = QHBoxLayout()
         row.setSpacing(16)
         self.vals = {}
+        # V1.66.98b：四项改由 QGridLayout 摆。窄窗（约 800px 宽）里原来四列并排会把
+        # 「@用户名」和「主网清单」两列糊在一起，窄窗改成 2×2，宽窗仍是 1×4。
+        self._mgrid = QGridLayout()
+        self._mgrid.setHorizontalSpacing(16)
+        self._mgrid.setVerticalSpacing(6)
+        self._mcols = []
         for k, name in (("user", "用户名"), ("chk", "主网清单"),
                         ("bonus", _t("节点贡献", "Node contribution")),
                         ("rate", _t("每小时挖矿速率", "Mining rate (π/h)"))):
@@ -7891,10 +8006,15 @@ class AcctCard(Card):
             t.setStyleSheet("font-size:13px;color:%s;" % C_DIM)
             v = QLabel("--")
             v.setStyleSheet("font-size:15px;font-weight:800;color:%s;" % C_TEXT)
+            v.setWordWrap(True)
+            v.setMinimumWidth(0)
+            v.setTextInteractionFlags(Qt.TextSelectableByMouse)
             col.addWidget(t)
             col.addWidget(v)
-            row.addLayout(col, 1)
+            self._mcols.append(col)
             self.vals[k] = v
+        self._place_metrics(bool(getattr(getattr(self, "main", None), "narrow", False)))
+        row.addLayout(self._mgrid, 1)
 
         colb = QVBoxLayout()
         colb.setSpacing(4)
@@ -7913,9 +8033,42 @@ class AcctCard(Card):
         self.lbl_note.setStyleSheet("font-size:12px;color:#7b6fa4;")
         self.lbl_note.setAlignment(Qt.AlignCenter)
         colb.addWidget(self.lbl_note)
+        # V1.66.98：Pi 桌面端版本对照行（本机版本 / 官方最新 / 可升级提示）
+        self.lbl_ver = QLabel("")
+        self.lbl_ver.setStyleSheet("font-size:12px;color:#7b6fa4;")
+        self.lbl_ver.setAlignment(Qt.AlignCenter)
+        self.lbl_ver.setWordWrap(True)
+        colb.addWidget(self.lbl_ver)
         colb.addStretch(1)
         row.addLayout(colb)
         self.body.addLayout(row)
+
+    def _place_metrics(self, narrow):
+        """四项指标的排布：窄窗 2×2，宽窗 1×4。"""
+        try:
+            g = self._mgrid
+            while g.count():
+                g.takeAt(0)          # 只是把子布局从格子里摘下，不销毁
+            for i, col in enumerate(self._mcols):
+                if narrow:
+                    g.addLayout(col, i // 2, i % 2)
+                else:
+                    g.addLayout(col, 0, i)
+            for cidx in range(4):
+                g.setColumnStretch(cidx, 1 if (cidx < (2 if narrow else 4)) else 0)
+            self._m_narrow = narrow
+        except Exception:  # noqa: BLE001
+            pass
+
+    def on_narrow(self, narrow):
+        """主窗切宽/窄时回调：重排指标列，不再让两列文字糊在一起。"""
+        try:
+            if bool(getattr(self, "_m_narrow", None)) == bool(narrow):
+                return
+            self._place_metrics(bool(narrow))
+            self.fit_height()
+        except Exception:  # noqa: BLE001
+            pass
 
     def edit(self):
         try:
@@ -7947,12 +8100,44 @@ class AcctCard(Card):
         self.vals["user"].setStyleSheet(
             "font-size:15px;font-weight:800;color:%s;" % (C_TEXT if user else C_DIM))
 
+        # V1.66.98：优先显示从 Pi 桌面端清单页自动数出来的真实状态；没有才退回手选值
+        _ca = r.get("checklist_auto_short") or ""
+        _ca_full = r.get("checklist_auto") or ""
         chk = r.get("checklist_label") or ""
-        self.vals["chk"].setText(chk or _t("未登记", "Not registered"))
-        self.vals["chk"].setStyleSheet(
-            "font-size:15px;font-weight:800;color:%s;"
-            % ("#4fe0a0" if r.get("checklist") == acctinfo.CHECKLIST_9G
-               else ("#ffc04d" if chk else C_DIM)))
+        if _ca:
+            self.vals["chk"].setText(_ca)
+            self.vals["chk"].setStyleSheet(
+                "font-size:15px;font-weight:800;color:%s;"
+                % ("#4fe0a0" if r.get("checklist_auto_state") == "all" else "#ffc04d"))
+            _tip = _t("主网清单：%s\n自动读取 Pi 桌面端清单页（%s），只读页面文字，不碰钱包/助记词。"
+                      % (_ca_full, r.get("checklist_auto_at") or "--"),
+                      "Mainnet checklist: %s\nRead from the Pi Desktop checklist page (%s); "
+                      "page text only, no wallet or seed involved."
+                      % (_ca_full, r.get("checklist_auto_at") or "--"))
+            if r.get("checklist_auto_item9"):
+                _tip += _t("\n第 9 项状态：%s" % r.get("checklist_auto_item9"),
+                           "\nItem 9 status: %s" % r.get("checklist_auto_item9"))
+            if r.get("checklist_auto_kyc_tentative"):
+                _tip += _t("\nKYC 暂定通过：迁移计时器处于暂停状态"
+                           + ("（页面显示还剩 %s 天）" % r.get("checklist_auto_timer_days")
+                              if r.get("checklist_auto_timer_days") else ""),
+                           "\nKYC tentative: the migration timer is paused"
+                           + (" (%s days shown on page)" % r.get("checklist_auto_timer_days")
+                              if r.get("checklist_auto_timer_days") else ""))
+            if r.get("checklist_auto_balance"):
+                _tip += _t("\n页面余额：%s π" % r.get("checklist_auto_balance"),
+                           "\nBalance shown on page: %s Pi" % r.get("checklist_auto_balance"))
+            if r.get("checklist_auto_stale"):
+                _tip += _t("\n（这条自动值已超过 48 小时，等下一次采集）",
+                           "\n(This auto value is over 48 hours old; waiting for the next read.)")
+            self.vals["chk"].setToolTip(_tip)
+        else:
+            self.vals["chk"].setText(chk or _t("未登记", "Not registered"))
+            self.vals["chk"].setStyleSheet(
+                "font-size:15px;font-weight:800;color:%s;"
+                % ("#4fe0a0" if r.get("checklist") == acctinfo.CHECKLIST_9G
+                   else ("#ffc04d" if chk else C_DIM)))
+            self.vals["chk"].setToolTip("")
 
         # V1.66.79：优先显示每日自动读到的官方节点奖励；读不到再退回手填值
         nb = r.get("node_bonus_auto") or ""
@@ -8002,7 +8187,15 @@ class AcctCard(Card):
             self.vals["rate"].setStyleSheet(
                 "font-size:15px;font-weight:800;color:%s;" % C_DIM)
 
-        if r.get("checklist") == acctinfo.CHECKLIST_9G:
+        if r.get("checklist_auto_state") == "all":
+            self.set_stat("✔ %s" % (r.get("checklist_auto_short") or "9/9"), "ok")
+        elif r.get("checklist_auto_state") == "queue":
+            self.set_stat(_t("⚠ %s" % (r.get("checklist_auto_short") or "8/9"),
+                             "⚠ %s" % (r.get("checklist_auto_short") or "8/9")), "warn")
+        elif r.get("checklist_auto_state"):
+            self.set_stat(_t("⚠ %s" % (r.get("checklist_auto_short") or ""),
+                             "⚠ %s" % (r.get("checklist_auto_short") or "")), "warn")
+        elif r.get("checklist") == acctinfo.CHECKLIST_9G:
             self.set_stat("✔ 9 绿", "ok")
         elif chk:
             self.set_stat("⚠ 8 绿 9 黄", "warn")
@@ -8022,6 +8215,53 @@ class AcctCard(Card):
             self.lbl_note.setText(_t("只在本机显示", "Stored on this machine only"))
             self.lbl_note.setToolTip(_t("数据只存在本机：%s" % (r.get("local_file") or ""),
                                        "Data stays on this machine only: %s" % (r.get("local_file") or "")))
+
+        # V1.66.98：软件版本对照 —— Pi 桌面端（本机/官方最新）、Docker、Core 一起写在这一行
+        _lv = r.get("pi_local_ver") or ""
+        _ov = r.get("pi_latest_ver") or ""
+        _lines = []
+        if _lv or _ov:
+            _l1 = []
+            if _lv:
+                _l1.append(_t("Pi 桌面端 本机 %s" % _lv, "Pi Desktop local %s" % _lv))
+            if _ov:
+                _src = _t("官方最新", "official latest") if r.get("pi_latest_src") == "auto" \
+                    else _t("官方最新（本机登记）", "official latest (typed here)")
+                _l1.append("%s %s" % (_src, _ov))
+            if r.get("pi_upgrade") is True:
+                _l1.append(_t("可升级", "upgrade available"))
+            elif r.get("pi_upgrade") is False:
+                _l1.append(_t("已是最新", "up to date"))
+            _lines.append("　·　".join(_l1))
+        _l2 = []
+        if r.get("docker_engine"):
+            _l2.append(_t("Docker 引擎 %s" % r["docker_engine"],
+                          "Docker engine %s" % r["docker_engine"]))
+        if r.get("docker_desktop"):
+            _dd = _t("桌面端 %s" % r["docker_desktop"], "Desktop %s" % r["docker_desktop"])
+            _dl = r.get("docker_latest") or ""
+            if _dl:
+                _dd += _t("（官方最新 %s%s）" % (
+                    _dl, "，可升级" if _cmp_lt(r["docker_desktop"], _dl) else ""),
+                    " (latest %s%s)" % (_dl, ", upgrade available" if _cmp_lt(r["docker_desktop"], _dl) else ""))
+            _l2.append(_dd)
+        if r.get("core_build"):
+            _cb = "Core %s" % r["core_build"]
+            if r.get("core_protocol"):
+                _cb += _t("（协议 %s）" % r["core_protocol"], " (protocol %s)" % r["core_protocol"])
+            _l2.append(_cb)
+        if r.get("node_image_tag"):
+            _l2.append(_t("节点镜像 %s" % r["node_image_tag"], "node image %s" % r["node_image_tag"]))
+        if _l2:
+            _lines.append("　·　".join(_l2))
+        if _lines:
+            self.lbl_ver.setText("\n".join(_lines))
+            self.lbl_ver.setStyleSheet(
+                "font-size:12px;color:%s;" % ("#ffc04d" if r.get("pi_upgrade") is True else "#7b6fa4"))
+            self.lbl_ver.setToolTip(_t("本机版本是实测值；官方最新取官方页，取不到时可在这里手填。",
+                                       "Local versions are measured; latest comes from the official page."))
+        else:
+            self.lbl_ver.setText("")
 
 
 class VersionDetail(QWidget):
@@ -8317,6 +8557,190 @@ class FoodDetail(BoardDetail):
 
 class SoundDetail(BoardDetail):
     bid = "sound"
+
+
+def _cmp_lt(a, b):
+    """a 是否比 b 旧（版本号逐段比较，解析不了就当不旧，绝不误报"可升级"）。"""
+    try:
+        import pi_ver as _pv
+        return _pv.cmp_versions(a, b) < 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+class _VersThread(QThread):
+    """V1.66.98：后台采一次 Docker 引擎 / Docker 桌面端 / Core 版本 + 官方最新版本。"""
+    done = Signal()
+
+    def run(self):
+        try:
+            import pi_ver
+            pi_ver.env_collect()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import pi_ver
+            pi_ver.latest()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.done.emit()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class _ChkThread(QThread):
+    """后台跑一次 pi_check.ps1（读主网清单页），不阻塞界面。"""
+    finished_one = Signal(str)
+
+    def run(self):
+        st = "error"
+        try:
+            st = dailycollect.collect_checklist()
+        except Exception:  # noqa: BLE001
+            st = "error"
+        self.finished_one.emit(st)
+
+
+class MnChecklistCard(Card):
+    """V1.66.98：主网清单 —— 独立模块。
+
+    只读 Pi 桌面端清单页上的文字（9 项进度、第 9 项状态、KYC 是否暂定、迁移计时器、
+    页面余额），不碰钱包地址 / 助记词 / 令牌；清单是长期状态，默认 7 天内不重复读。
+    """
+
+    key = "mncheck"
+    title = "主网清单"
+    icon = "\U0001F4CB"
+
+    def build(self):
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        self.lbl_main = QLabel(_t("未登记", "Not registered"))
+        self.lbl_main.setStyleSheet("font-size:22px;font-weight:900;color:%s;" % C_DIM)
+        self.lbl_main.setWordWrap(True)
+        top.addWidget(self.lbl_main, 0, Qt.AlignVCenter)
+
+        self.lbl_sub = QLabel(_t("尚未读取：Pi 桌面端在运行时，程序会自动去读一次。",
+                                "Not read yet: it reads once automatically while Pi Desktop is running."))
+        self.lbl_sub.setWordWrap(True)
+        self.lbl_sub.setStyleSheet("font-size:12px;color:%s;" % C_DIM)
+        top.addWidget(self.lbl_sub, 1)
+
+        colb = QVBoxLayout()
+        colb.setSpacing(4)
+        self.b_read = QPushButton(_t("立即读取", "Read now"))
+        self.b_read.setFixedHeight(30)
+        self.b_read.setCursor(Qt.PointingHandCursor)
+        self.b_read.setStyleSheet(
+            "QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3a2a63,stop:1 #4b2f86);"
+            "color:#e6dbff;border:1px solid #6a4cb0;border-radius:9px;font-size:13px;font-weight:700;"
+            "padding:0 14px;}"
+            "QPushButton:hover{background:#5b3aa8;border-color:#9a74f0;color:#fff;}")
+        self.b_read.clicked.connect(self.read_now)
+        colb.addWidget(self.b_read)
+        colb.addStretch(1)
+        top.addLayout(colb)
+        self.body.addLayout(top)
+
+        self.lbl_note = QLabel("")
+        self.lbl_note.setWordWrap(True)
+        self.lbl_note.setStyleSheet("font-size:12px;color:#7b6fa4;")
+        self.body.addWidget(self.lbl_note)
+
+        # 九项进度：三列，一行三项
+        g = QGridLayout()
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(5)
+        self.item_labs = []
+        for i in range(9):
+            lb = QLabel("--")
+            lb.setWordWrap(True)
+            lb.setStyleSheet("font-size:12px;color:%s;" % C_DIM)
+            g.addWidget(lb, i // 3, i % 3)
+            self.item_labs.append(lb)
+        self.body.addLayout(g)
+
+    # ---- 手动读一次（后台线程，不卡界面）
+    def read_now(self):
+        if getattr(self, "_th", None) is not None and self._th.isRunning():
+            return
+        self.b_read.setEnabled(False)
+        self.b_read.setText(_t("读取中…", "Reading…"))
+        self._th = _ChkThread(self)
+        self._th.finished_one.connect(self._read_done)
+        self._th.start()
+
+    def _read_done(self, st):
+        self.b_read.setEnabled(True)
+        self.b_read.setText(_t("立即读取", "Read now"))
+        try:
+            self.refresh()
+            self.main._sync_rows()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def refresh(self, d=None):
+        try:
+            r = acctinfo.summary()
+        except Exception:  # noqa: BLE001
+            r = {}
+        short = r.get("checklist_auto_short") or ""
+        state = r.get("checklist_auto_state") or ""
+        if short:
+            self.lbl_main.setText("%s %s" % (short, _t("已完成", "completed")
+                                             if state == "all" else ""))
+            self.lbl_main.setStyleSheet(
+                "font-size:22px;font-weight:900;color:%s;"
+                % ("#4fe0a0" if state == "all" else "#ffc04d"))
+            parts = []
+            if r.get("checklist_auto_item9"):
+                parts.append(_t("第 9 项：%s" % r["checklist_auto_item9"],
+                                "Item 9: %s" % r["checklist_auto_item9"]))
+            if r.get("checklist_auto_kyc_tentative"):
+                parts.append(_t("KYC 暂定通过，迁移计时器暂停",
+                                "KYC tentative pass, migration timer paused"))
+            if r.get("checklist_auto_timer_days"):
+                parts.append(_t("页面显示剩 %s 天" % r["checklist_auto_timer_days"],
+                                "%s days shown on page" % r["checklist_auto_timer_days"]))
+            if r.get("checklist_auto_balance"):
+                parts.append(_t("页面余额 %s π" % r["checklist_auto_balance"],
+                                "balance %s Pi" % r["checklist_auto_balance"]))
+            self.lbl_sub.setText("　·　".join(parts) if parts else "")
+        else:
+            self.lbl_main.setText(_t("未登记", "Not registered"))
+            self.lbl_main.setStyleSheet("font-size:22px;font-weight:900;color:%s;" % C_DIM)
+            self.lbl_sub.setText(_t("尚未读取：Pi 桌面端在运行时，程序会自动去读一次。",
+                                   "Not read yet: it reads once automatically while Pi Desktop is running."))
+
+        items = r.get("checklist_auto_items") or []
+        circles = "①②③④⑤⑥⑦⑧⑨"
+        for i, lb in enumerate(self.item_labs):
+            if i < len(items):
+                it = items[i]
+                done = str(it.get("status") or "").lower() == "done"
+                nm = str(it.get("title") or "")[:16]
+                mark = "✔" if done else "⋯"
+                extra = "" if done else ("（%s）" % (it.get("status") or ""))
+                lb.setText("%s %s %s%s" % (circles[i], nm, mark, extra))
+                lb.setStyleSheet("font-size:12px;color:%s;" % ("#4fe0a0" if done else "#ffc04d"))
+                lb.setToolTip(str(it.get("title") or ""))
+            else:
+                lb.setText("%s --" % circles[i])
+                lb.setStyleSheet("font-size:12px;color:%s;" % C_DIM)
+
+        if short:
+            self.set_stat(("✔ %s" % short) if state == "all" else ("⚠ %s" % short),
+                          "ok" if state == "all" else "warn")
+            at = r.get("checklist_auto_at") or "--"
+            self.lbl_note.setText(_t(
+                "自动读取 Pi 桌面端清单页（%s）；只读页面文字，不碰钱包地址/助记词；清单是长期状态，7 天内不重复读。"
+                % at,
+                "Read from the Pi Desktop checklist page (%s); page text only, no wallet address or "
+                "seed phrase; long-term state, so not re-read within 7 days." % at))
+        else:
+            self.set_stat(_t("○ 未读取", "○ Not read"), "off")
+            self.lbl_note.setText(_t("点「立即读取」可马上读一次。", "Tap Read now to read it once."))
 
 
 class BoardCard(Card):
@@ -11218,6 +11642,7 @@ class MainWindow(QMainWindow):
         self.cards = [   # v166：按「账户 → 通道 → 数据 → 本机 → 资料」的逻辑顺序排列
             HealthCard(self),
             AcctCard(self),                                                          # 账户与授权
+            MnChecklistCard(self),                                                   # V1.66.98：主网清单独立模块
             CloudNetCard(self),                                                      # 云端与专网：唯一入口（V1.66.10.3 已把「节点专网」「云端明细」「公网端口转发」并入）
             ConnCard(self), TrafficCard(self),                                        # 网络通道
             LatencyCard(self), IpCard(self),                                          # V1.66.12：延迟 + 关联 IP
@@ -11231,6 +11656,28 @@ class MainWindow(QMainWindow):
         for card in self.cards:
             card.setMinimumHeight(card.minimumSizeHint().height())
             card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        # V1.66.98：后台采一次「Docker / Core / 官方最新版本」，采到后自动刷新一次卡片
+        self._start_ver_collect()
+        # V1.66.98 诊断：设了环境变量 AIHUNODE_UI_DUMP 就把页面控件几何写成文件，专查"中间一大片空白"
+        try:
+            import os as _os
+            if _os.environ.get("AIHUNODE_UI_DUMP"):
+                from PySide6.QtCore import QTimer as _QT
+                _QT.singleShot(4000, self._ui_dump_now)
+                _QT.singleShot(20000, self._ui_dump_now)
+        except Exception:  # noqa: BLE001
+            pass
+        # V1.66.98：布局自愈看门狗 —— 运行久了偶尔会出现"卡片被摘下没放回去 / 某行留着一块大空白"，
+        # 屏幕上就是中间一大片空白（用户拍屏圈出来的就是这种）。每 6 秒体检一次，发现就重排。
+        try:
+            from PySide6.QtCore import QTimer as _QT2
+            self._guard_t = _QT2(self)
+            self._guard_t.setInterval(6000)
+            self._guard_t.timeout.connect(self._layout_guard)
+            self._guard_t.start()
+            self._ui_write_build()
+        except Exception:  # noqa: BLE001
+            pass
         # v84：健康卡改成整行"英雄卡"，其余 8 张两列均分，彻底消除右上角的空洞
         # v101：半宽模式（窗口只占屏幕一半）下改成"单列瀑布"，一张一行，才不会被挤扁
         _rest = self.cards[1:]
@@ -11255,7 +11702,7 @@ class MainWindow(QMainWindow):
             grid.setColumnStretch(1, 1)
         for _i, card in enumerate(self.cards):   # v85：首卡按内容，其余可随行等高拉伸
             try:
-                # V1.66.97：所有卡片竖直方向一律 Maximum——窗口拉高时不许网格把某张卡
+                # V1.66.98：所有卡片竖直方向一律 Maximum——窗口拉高时不许网格把某张卡
                 # 拉长（否则「PI NETWORK」会被撑成一整屏、里面全是空白）
                 card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
             except Exception:  # noqa: BLE001
@@ -11508,6 +11955,11 @@ class MainWindow(QMainWindow):
         self._engine_guard.setInterval(60000)
         self._engine_guard.timeout.connect(self._engine_guard_tick)
         self._engine_guard.start()
+        # V1.66.98b：起窗后按内容收一次高度（内容比窗口矮就不留底部空白）
+        try:
+            QTimer.singleShot(2500, self._shrink_to_fit)
+        except Exception:  # noqa: BLE001
+            pass
         # v154：自检 —— 启动 60 秒后自动跑一次，之后每 15 分钟一次；结果写 _guard.log
         # 即下即用：不要求用户懂配置，自检负责把 hosts / core 存档这两处修好
         self._sc_lock = threading.Lock()
@@ -11673,7 +12125,56 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001
             pass
 
+    def _call_narrow_hooks(self):
+        """V1.66.98b：把"宽/窄"通知给每张卡，需要改排布的卡自己动手（如账户信息 2×2）。"""
+        _nw = bool(getattr(self, "narrow", False))
+        for c in getattr(self, "cards", []) or []:
+            fn = getattr(c, "on_narrow", None)
+            if callable(fn):
+                try:
+                    fn(_nw)
+                except Exception:  # noqa: BLE001
+                    pass
+
     def _relayout(self):
+        # V1.66.98b：防重入。窗口一改宽窄就会触发 resizeEvent→_relayout→apply，
+        # apply 里 addWidget 又会引起一次尺寸变化，套娃下去容易在某一步抛错，
+        # 结果就是「卡被摘下来没放回去 → 整片空白」。已经在重排就直接返回。
+        if getattr(self, "_relaying", False):
+            return
+        self._relaying = True
+        try:
+            self._relayout_inner()
+        finally:
+            self._relaying = False
+            try:
+                QTimer.singleShot(60, self._shrink_to_fit)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _shrink_to_fit(self):
+        """V1.66.98b：内容比窗口矮的时候，把窗口高度收到内容高度。
+
+        只缩不涨——这样底部不会留一片深色空白（用户圈的就是这块），
+        内容一旦变高（展开卡）就靠滚动条，不会来回跳。
+        """
+        try:
+            lay = self._page.layout()
+            if lay is None:
+                return
+            lay.invalidate()
+            lay.activate()
+            need = self._page.sizeHint().height()
+            chrome = max(0, self.height() - self.scroll.viewport().height())
+            wanted = need + chrome + 6
+            if self.height() - wanted <= 40:
+                return
+            wanted = max(wanted, self.minimumHeight())
+            self.resize(self.width(), int(wanted))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _relayout_inner(self):
         # v137：布局统一交给 ui_v137 分组重建——切模式不会再打乱卡片、也不会丢卡
         try:
             if self.mode == "check":
@@ -11685,6 +12186,7 @@ class MainWindow(QMainWindow):
                     "board_devflow", "board_classics", "board_food", "board_sound",
                     "board_charity", "board_shiyin", "board_market", "fwd",
                 ])
+            self._call_narrow_hooks()
             return
         except Exception:  # noqa: BLE001
             pass
@@ -11723,6 +12225,110 @@ class MainWindow(QMainWindow):
         # V1.66.19：重排会重新摆卡片，底栏「全部展开 / 全部折叠」跟着真实状态重写
         try:
             self._sync_fold_btn()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _ui_write_build(self):
+        """写一行构建指纹（每次启动覆盖）——用来确认"用户眼前这个窗口到底是哪一版"。"""
+        try:
+            import os as _os
+            _p = _os.path.join(_os.environ.get("APPDATA") or ".", "AihuNode", "ui_build.txt")
+            with open(_p, "w", encoding="utf-8") as f:
+                f.write("build=V1.66.98-guard  started=%s  cards=%d  guard=on  file=%s\n" % (
+                    time.strftime("%Y-%m-%d %H:%M:%S"), len(self.cards),
+                    _os.path.abspath(__file__)))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _layout_guard(self):
+        """布局自检：发现「卡片无父窗口 / 网格里夹着一大块空白」就自动重排一次（带冷却，避免抖）。"""
+        import time as _t
+        try:
+            if _t.time() - getattr(self, "_guard_last", 0) < 20:
+                return
+            g = getattr(self, "_grid", None)
+            if g is None:
+                return
+            bad = None
+            _orph = [getattr(c, "key", "?") for c in self.cards if c.parent() is None]
+            if _orph:
+                bad = "orphan:" + ",".join(_orph)
+            else:
+                rects = []
+                for i in range(g.count()):
+                    w = g.itemAt(i).widget()
+                    if w is not None and w.isVisible():
+                        rects.append((w.y(), w.height()))
+                rects.sort()
+                prev = None
+                for y, h in rects:
+                    if prev is not None and y - prev > 200:
+                        bad = "gap:%dpx@y=%d" % (y - prev, y)
+                        break
+                    prev = y + h
+            if not bad:
+                return
+            self._guard_last = _t.time()
+            try:
+                self._relayout()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                import os as _os
+                _p = _os.path.join(_os.environ.get("APPDATA") or ".", "AihuNode", "ui_selfheal.log")
+                with open(_p, "a", encoding="utf-8") as f:
+                    f.write("%s  layout healed (%s)\n" % (_t.strftime("%Y-%m-%d %H:%M:%S"), bad))
+            except Exception:  # noqa: BLE001
+                pass
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _ui_dump_now(self):
+        """把页面控件几何写进 %APPDATA%\\AihuNode\\ui_layout_dump.txt（只在 AIHUNODE_UI_DUMP=1 时调）。"""
+        try:
+            import os as _os
+            lines = ["--- dump %s" % time.strftime("%H:%M:%S")]
+            try:
+                lines.append("mode=%s narrow=%s win=%dx%d" % (
+                    getattr(self, "mode", "?"), getattr(self, "narrow", "?"),
+                    self.width(), self.height()))
+                lines.append("scroll viewport=%d page=%d vbar=%d/%d" % (
+                    self.scroll.viewport().height(), self._page.height(),
+                    self.scroll.verticalScrollBar().value(),
+                    self.scroll.verticalScrollBar().maximum()))
+            except Exception as e:  # noqa: BLE001
+                lines.append("scroll err %s" % e)
+            try:
+                lay = self._page.layout()
+                for i in range(lay.count()):
+                    ww = lay.itemAt(i).widget()
+                    if ww is None:
+                        lines.append("  [%d] <%s>" % (i, type(lay.itemAt(i)).__name__))
+                        continue
+                    lines.append("  [%d] %-16s name=%-8s vis=%s geo=%d,%d %dx%d minH=%d maxH=%d parent=%s" % (
+                        i, ww.__class__.__name__, ww.objectName() or "-", ww.isVisible(),
+                        ww.x(), ww.y(), ww.width(), ww.height(),
+                        ww.minimumHeight(), ww.maximumHeight(),
+                        "OK" if ww.parent() is not None else "NONE"))
+            except Exception as e:  # noqa: BLE001
+                lines.append("page err %s" % e)
+            try:
+                g = self._grid
+                lines.append("grid geo=%d,%d %dx%d rows=%d items=%d" % (
+                    g.geometry().x(), g.geometry().y(), g.geometry().width(),
+                    g.geometry().height(), g.rowCount(), g.count()))
+                lines.append("grid parent=%s vis=%s" % (
+                    "OK" if g.parent() is not None else "NONE",
+                    g.parentWidget().isVisible() if g.parentWidget() else "?"))
+            except Exception as e:  # noqa: BLE001
+                lines.append("grid err %s" % e)
+            for c in self.cards:
+                lines.append("  card %-16s vis=%s geo=%d,%d %dx%d parent=%s" % (
+                    getattr(c, "key", "?"), c.isVisible(), c.x(), c.y(), c.width(), c.height(),
+                    "OK" if c.parent() is not None else "NONE"))
+            _p = _os.path.join(_os.environ.get("APPDATA") or ".", "AihuNode", "ui_layout_dump.txt")
+            with open(_p, "a", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
         except Exception:  # noqa: BLE001
             pass
 
@@ -11812,7 +12418,7 @@ class MainWindow(QMainWindow):
                 pass
             self._sync_fold_btn()
             self._sync_art()
-            # V1.66.97：折叠/展开后回到顶部，页面缩短后不会停在空白处
+            # V1.66.98：折叠/展开后回到顶部，页面缩短后不会停在空白处
             try:
                 self.scroll.verticalScrollBar().setValue(0)
             except Exception:  # noqa: BLE001
@@ -12079,11 +12685,30 @@ class MainWindow(QMainWindow):
                 return "\U0001F310 %s \u25BE" % n
         return "\U0001F310 Language \u25BE"
 
+    def _start_ver_collect(self):
+        """V1.66.98：启动时后台采一次版本（Docker/Core/官方最新），采完自动刷新一次。"""
+        try:
+            self._vth = _VersThread(self)
+            self._vth.done.connect(self._ver_done)
+            self._vth.start()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _ver_done(self):
+        try:
+            for c in getattr(self, "cards", []):
+                if c.__class__.__name__ == "AcctCard":
+                    c.refresh()
+            self._sync_rows()
+        except Exception:  # noqa: BLE001
+            pass
+
     def _make_card_list(self):
         """按固定顺序新建整套卡片实例（语言切换重建时复用同一份清单）。"""
         return [
             HealthCard(self),
             AcctCard(self),
+            MnChecklistCard(self),
             CloudNetCard(self),
             ConnCard(self), TrafficCard(self),
             LatencyCard(self), IpCard(self),
@@ -14124,7 +14749,7 @@ class MainWindow(QMainWindow):
         # V1.66.6：按卡片当前高度回写行最小高度，展开时网格不再被压缩、正文不会盖住下一张卡
         try:
             g = self._grid
-            # V1.66.97：先把所有行的最小高度归零，否则「展开过再折叠」的行会一直
+            # V1.66.98：先把所有行的最小高度归零，否则「展开过再折叠」的行会一直
             # 留着旧的 1000+ 高度——页面上就是一大片空白（用户圈的就是那块）
             for _r in range(g.rowCount()):
                 try:
@@ -14152,6 +14777,11 @@ class MainWindow(QMainWindow):
                 self.setMinimumHeight(lay.minimumSize().height())
                 lay.invalidate()
                 lay.activate()
+            # V1.66.98b：折叠后内容变矮，顺手把窗口收到内容高度，底部不留空白
+            try:
+                QTimer.singleShot(80, self._shrink_to_fit)
+            except Exception:  # noqa: BLE001
+                pass
         except Exception:  # noqa: BLE001
             pass
 
@@ -15436,6 +16066,25 @@ def main():
         pass
     w = MainWindow()
     w.show()
+
+    # V1.66.98：内建 Pi Desktop 守护 —— 界面进程静默退出时自动取证+拉起
+    # （原先靠外置 pythonw + HKCU Run，装机后要一台台装；现在随程序本体走）
+    try:
+        import threading as _th
+        import pidesktop_guard as _pgd
+        _pgd._load_state()
+
+        def _pgd_loop():
+            while True:
+                try:
+                    _pgd.tick()
+                except Exception:  # noqa: BLE001
+                    pass
+                _th.Event().wait(_pgd.TICK)
+
+        _th.Thread(target=_pgd_loop, name="pidesktop-guard", daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
 
     # DEBUG_DUMP_V697：诊断用——把每张卡的可见状态/几何/高度写到 dump.txt（不改界面）
     try:
